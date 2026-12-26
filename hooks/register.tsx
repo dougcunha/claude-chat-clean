@@ -22,13 +22,13 @@ export type { Burst, Call, Helper, Kind, Live, Mode, Run, Settings, Turn }
 const PANE = 'chat-clean-feed'
 const LANES = 'chat-clean-helpers'
 const ACCENT = '#d97757'
-// inks set by the theme: light themes get darker steps
-let PEER = '#a78bfa'
-let CHIP = '#3b3b3b'
-let GREEN_I = '#7fbf8f'
-let VIOLET_I = '#b9acec'
-let RED_I = '#e06c6c'
-let AMBER_I = '#d8b36a'
+// Inks are theme keys, never raw colors: Claude Code resolves them against the theme on screen, so
+// they hold in light, dark and `auto` (whose resolved side a mod cannot read).
+const PEER = 'autoAccept'
+const GREEN_I = 'success'
+const VIOLET_I = 'autoAccept'
+const RED_I = 'error'
+const AMBER_I = 'warning'
 const DOT_LIVE = '●'
 const DOT = '○'
 const SHUT = '›'
@@ -105,8 +105,8 @@ type Els = { Box: El; Text: El; Button: El; Markdown: El }
 // A quiet name in a 5-column margin: 'you' in a cool ink beside your words, 'claude' in a warm
 // ink beside the reply (a Markdown element takes no colour, so the reply keeps the terminal's ink).
 const NAME_W = 7
-let YOU_INK = '#9fb4c8'
-let CLAUDE_INK = '#e3c4a2'
+const YOU_INK = 'suggestion'
+const CLAUDE_INK = 'claude'
 // The time each of your messages was stored, by its uuid (the UserMessage requestId), drawn at
 // the right edge. A message from before this session has no time: none drawn.
 const promptAt = new Map<string, number>()
@@ -191,15 +191,13 @@ function chevron(e: Site, x: Els, key: string, isOpen: boolean, onPress: () => u
 // weekly limits used), and a second row, only while something runs, with one pill per running
 // helper, background job and test. The desktop lays text out wider than the engine counts, so the
 // pills stay short and only the work pills may grow.
-// Light mode: // The band's tints follow the theme row of /config: light themes get pale tints and darker inks.
+// Light mode: the band's tints follow the theme row of /config: light themes get pale tints and darker inks.
 const DARK = { empty: '#3a3a3e', g0: '#e9fff0', g1: '#bfe8c8', g2: '#9ed2a8', g3: '#5f9e6c', t0: '#f0fff6', t1: '#bfeadc', orgBg: '#26262a', orgFg: '#a9a7a0', boardBg: '#1d2e2a', boardFg: '#86d0bd', usageBg: '#24242a', green: '#8fd19e', violet: '#b9acec', helperBg: '#29243d', testBg: '#3a2620', testFg: '#e39a7c' }
 const LIGHT = { empty: '#d9d9de', g0: '#0f5132', g1: '#2f7d55', g2: '#4f9a72', g3: '#6fb08c', t0: '#0b4f45', t1: '#1f7a6a', orgBg: '#ececef', orgFg: '#6b6b73', boardBg: '#e3f3ee', boardFg: '#1f7a6a', usageBg: '#ececf2', green: '#2f8a4a', violet: '#6a54c4', helperBg: '#ece8fa', testBg: '#fbe9e2', testFg: '#b5502e' }
 let themeAt = 0
 let themeLight = false
 let osLight: boolean | null = null
-// set once this session draws the desktop band: its clock then keeps the desktop's inks too
-let onDesktop = false
-async function palette($: EngineInterface, desktop = false) {
+async function palette($: EngineInterface) {
   const now = await $.clock.now()
   if (now - themeAt > 30000) {
     themeAt = now
@@ -219,15 +217,7 @@ async function palette($: EngineInterface, desktop = false) {
       osLight = null
     }
   }
-  const L = desktop && osLight !== null ? osLight : themeLight
-  YOU_INK = L ? '#2f4f6f' : '#9fb4c8'
-  CLAUDE_INK = L ? '#8a4a1f' : '#e3c4a2'
-  PEER = L ? '#5b3fb5' : '#a78bfa'
-  CHIP = L ? '#e4e6eb' : '#3b3b3b'
-  GREEN_I = L ? '#1f7a4a' : '#7fbf8f'
-  VIOLET_I = L ? '#5b3fb5' : '#b9acec'
-  RED_I = L ? '#b42318' : '#e06c6c'
-  AMBER_I = L ? '#8a5a00' : '#d8b36a'
+  const L = osLight !== null ? osLight : themeLight
   return L ? LIGHT : DARK
 }
 let accountCache = { at: 0, email: '' }
@@ -245,8 +235,7 @@ async function accountEmail($: EngineInterface, home: string) {
   return accountCache.email
 }
 async function deskStatus($: EngineInterface, e: Site) {
-  onDesktop = true
-  const P = await palette($, true)
+  const P = await palette($)
   const x = els($, e)
   const tick = (await read($, tickRef)) ?? 0
   const now = await $.clock.now()
@@ -435,7 +424,7 @@ async function questionRow($: EngineInterface, e: Site, x: Els, c: Call) {
       {c.answer ? (
         <x.Box flexDirection="row" gap={1} paddingLeft={2}>
           <x.Text dimColor>You picked</x.Text>
-          <x.Text backgroundColor={CHIP}>{` ${F.fit(c.answer, roomOf(e, 20))} `}</x.Text>
+          <x.Text inverse>{` ${F.fit(c.answer, roomOf(e, 20))} `}</x.Text>
         </x.Box>
       ) : c.done ? (
         <x.Box paddingLeft={2}>
@@ -682,11 +671,6 @@ export const register: Register = on => {
         if (kept.length !== ((await read($, bgRef)) ?? []).length) await update($, bgRef, () => kept)
       } catch {
         // the list is pruned again next second
-      }
-      try {
-        await palette($, onDesktop)
-      } catch {
-        // keep the last inks
       }
       try {
         const crew = await readCrew($)

@@ -353,3 +353,22 @@ test('desktop: the band is the usage pill (5-hour and weekly), then one pill per
   expect(await busy.find({ type: 'Text', text: 'Test' })).toBeDefined()
   expect(await busy.find({ type: 'Text', text: 'Run the unit tests' })).toBeDefined()
 })
+
+test('theme: the terminal rows draw in theme keys, never raw colors, so an auto theme that resolves to light stays readable', async ($, on) => {
+  world(on)
+  on('config.list', () => ({ value: [{ key: 'theme', value: 'auto' }] }) as never)
+  await start($)
+  const inks = (n: unknown): string[] => {
+    if (Array.isArray(n)) return n.flatMap(inks)
+    if (!n || typeof n !== 'object') return []
+    const { props = {}, children } = n as { props?: Record<string, unknown>; children?: unknown }
+    return [props.color, props.backgroundColor].filter((c): c is string => typeof c === 'string').concat(inks(children))
+  }
+  const you = { plugin: PLUGIN, component: 'UserMessage' as const, requestId: 'u-theme', props: { text: 'hello', origin: { kind: 'composer' }, isExpanded: false }, viewport: VIEW, surface: 'terminal' }
+  const claude = { plugin: PLUGIN, component: 'AssistantMessage' as const, requestId: 'a-theme', props: { text: 'hi', isFirstOfReply: true }, viewport: VIEW, surface: 'terminal' }
+  for (const [row, ink] of [[you, 'suggestion'], [claude, 'claude']] as const) {
+    const drawn = inks(await $.ui.render(row as never))
+    expect(drawn).toContain(ink)
+    expect(drawn.filter(c => c.startsWith('#'))).toEqual([])
+  }
+})
